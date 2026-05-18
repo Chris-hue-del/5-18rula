@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Chris 的坐姿監控系統</title>
+<meta name="application-name" content="Chris Posture Monitor">
+<meta name="description" content="Chris 的坐姿監控系統 — RULA · 圓肩 · 烏龜頸 · 側傾 · 姿勢矯正箭頭">
+<meta name="theme-color" content="#060610">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg:        #060610;
+  --bg-panel:  rgba(10,10,24,0.84);
+  --g1:        rgba(255,255,255,0.04);
+  --g2:        rgba(255,255,255,0.08);
+  --gbd:       rgba(255,255,255,0.09);
+  --gbdb:      rgba(255,255,255,0.18);
+  --blue:      #3b82f6;
+  --cyan:      #06b6d4;
+  --green:     #22c55e;
+  --yellow:    #eab308;
+  --orange:    #f97316;
+  --red:       #ef4444;
+  --purple:    #a855f7;
+  --teal:      #14b8a6;
+  --t1:        rgba(255,255,255,0.93);
+  --t2:        rgba(255,255,255,0.56);
+  --t3:        rgba(255,255,255,0.28);
+  --ui:        'Syne', sans-serif;
+  --mono:      'Space Mono', monospace;
+  --rsm: 8px; --rmd: 14px; --rlg: 20px;
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg);color:var(--t1);font-family:var(--ui);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;}
+
+/* BG blobs */
+.bg-layer{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.bg-blob{position:absolute;border-radius:50%;filter:blur(100px);opacity:0.11;animation:bdrift 18s ease-in-out infinite;}
+.bg-blob:nth-child(1){width:680px;height:680px;background:var(--blue);top:-180px;left:-160px;animation-delay:0s;}
+.bg-blob:nth-child(2){width:480px;height:480px;background:var(--purple);top:42%;right:-140px;animation-delay:-6s;}
+.bg-blob:nth-child(3){width:380px;height:380px;background:var(--teal);bottom:-80px;left:38%;animation-delay:-12s;}
+@keyframes bdrift{0%,100%{transform:translate(0,0)scale(1);}33%{transform:translate(22px,-16px)scale(1.04);}66%{transform:translate(-16px,22px)scale(0.97);}}
+
+/* HEADER */
+header{
+  position:relative;z-index:20;flex-shrink:0;
+  display:flex;align-items:center;gap:12px;
+  padding:9px 18px;
+  background:rgba(6,6,16,0.8);
+  backdrop-filter:blur(40px) saturate(160%);
+  border-bottom:1px solid var(--gbd);
+}
+.logo-mark{
+  width:30px;height:30px;border-radius:8px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--blue),var(--cyan));
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 20px rgba(59,130,246,0.42);
+}
+/* SVG logo icon — no emoji */
+.logo-mark svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.logo-words{flex:1;min-width:0;}
+.logo-title{font-size:14px;font-weight:800;letter-spacing:-0.3px;color:var(--t1);}
+.logo-sub{font-size:10px;color:var(--t3);font-weight:400;margin-top:1px;}
+.hdr-right{display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.chip{font-size:10px;font-weight:600;padding:3px 9px;border-radius:20px;letter-spacing:0.3px;white-space:nowrap;}
+.chip-off {background:rgba(255,255,255,0.05);color:var(--t3);border:1px solid rgba(255,255,255,0.07);}
+.chip-live{background:rgba(34,197,94,0.13);color:var(--green);border:1px solid rgba(34,197,94,0.28);display:none;}
+.chip-http{background:rgba(249,115,22,0.12);color:var(--orange);border:1px solid rgba(249,115,22,0.28);display:none;}
+.chip-ema {background:rgba(59,130,246,0.12);color:var(--blue);border:1px solid rgba(59,130,246,0.28);}
+.chip-cal {background:rgba(34,197,94,0.12);color:var(--green);border:1px solid rgba(34,197,94,0.28);display:none;}
+#flipBtn{
+  display:none;align-items:center;gap:4px;
+  background:var(--g1);border:1px solid var(--gbd);
+  color:var(--t2);font-size:11px;font-weight:600;font-family:var(--ui);
+  padding:5px 11px;border-radius:20px;cursor:pointer;transition:all 0.2s;
+}
+#flipBtn:hover{background:var(--g2);color:var(--t1);}
+#flipBtn svg{width:12px;height:12px;}
+#flipBtn.switching svg{animation:sfx 0.45s ease both;}
+@keyframes sfx{0%{transform:rotateY(0)}100%{transform:rotateY(180deg)}}
+
+/* MAIN GRID */
+main{display:grid;grid-template-columns:1fr 318px;flex:1;overflow:hidden;position:relative;z-index:1;min-height:0;}
+
+/* CAM AREA */
+.cam-wrap{position:relative;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;}
+#video{width:100%;height:100%;object-fit:cover;display:none;}
+#video.mirror{transform:scaleX(-1);}
+#canvas{position:absolute;inset:0;width:100%;height:100%;}
+
+.fps-pill{
+  position:absolute;top:12px;right:12px;z-index:8;
+  background:rgba(0,0,0,0.42);backdrop-filter:blur(10px);
+  font-family:var(--mono);font-size:11px;color:rgba(255,255,255,0.36);
+  padding:3px 9px;border-radius:8px;
+}
+
+/* RULA badge on video */
+.rula-badge{
+  position:absolute;top:12px;left:12px;z-index:8;display:none;
+  background:rgba(6,6,16,0.72);backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,0.1);border-radius:12px;
+  padding:8px 14px;display:flex;align-items:center;gap:10px;
+  transition:border-color 0.3s;
+}
+.rula-badge.warn  {border-color:rgba(234,179,8,0.4);}
+.rula-badge.danger{border-color:rgba(239,68,68,0.4);}
+.rb-score{font-size:28px;font-weight:800;letter-spacing:-1px;color:var(--green);transition:color 0.3s;font-family:var(--mono);}
+.rb-score.warn  {color:var(--yellow);}
+.rb-score.danger{color:var(--red);}
+.rb-label{font-size:9px;color:var(--t3);font-weight:600;letter-spacing:1px;text-transform:uppercase;}
+.rb-lv{font-size:11px;font-weight:700;color:var(--green);transition:color 0.3s;margin-top:1px;}
+.rb-lv.warn  {color:var(--yellow);}
+.rb-lv.danger{color:var(--red);}
+
+/* ALERT PILLS */
+.alert-pills{
+  position:absolute;bottom:14px;left:12px;z-index:8;
+  display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px);
+}
+.ap{
+  display:flex;align-items:center;gap:5px;
+  font-size:11px;font-weight:700;
+  padding:5px 12px;border-radius:20px;
+  backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,0.1);
+  opacity:0;transform:translateY(5px);
+  transition:opacity 0.25s,transform 0.25s;pointer-events:none;
+}
+.ap.show{opacity:1;transform:translateY(0);}
+.ap-dot{width:7px;height:7px;border-radius:50%;animation:blink 1s ease-in-out infinite;flex-shrink:0;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.35}}
+
+.ap.ap-sh {background:rgba(249,115,22,0.22);color:var(--orange);border-color:rgba(249,115,22,0.4);}
+.ap.ap-sh .ap-dot{background:var(--orange);box-shadow:0 0 6px var(--orange);}
+.ap.ap-tu {background:rgba(168,85,247,0.22);color:var(--purple);border-color:rgba(168,85,247,0.4);}
+.ap.ap-tu .ap-dot{background:var(--purple);box-shadow:0 0 6px var(--purple);}
+.ap.ap-ti {background:rgba(6,182,212,0.22);color:var(--cyan);border-color:rgba(6,182,212,0.4);}
+.ap.ap-ti .ap-dot{background:var(--cyan);box-shadow:0 0 6px var(--cyan);}
+.ap.ap-nk {background:rgba(239,68,68,0.22);color:var(--red);border-color:rgba(239,68,68,0.4);}
+.ap.ap-nk .ap-dot{background:var(--red);box-shadow:0 0 6px var(--red);}
+.ap.ap-tr {background:rgba(234,179,8,0.22);color:var(--yellow);border-color:rgba(234,179,8,0.4);}
+.ap.ap-tr .ap-dot{background:var(--yellow);box-shadow:0 0 6px var(--yellow);}
+
+/* Danger VFX */
+.danger-vfx{position:absolute;inset:0;pointer-events:none;z-index:5;transition:box-shadow 0.2s;}
+.danger-vfx.on{box-shadow:inset 0 0 80px rgba(239,68,68,0.28),inset 0 0 0 3px rgba(239,68,68,0.55);animation:dvfx 0.9s ease-in-out infinite;}
+@keyframes dvfx{0%,100%{box-shadow:inset 0 0 60px rgba(239,68,68,0.2),inset 0 0 0 3px rgba(239,68,68,0.45)}50%{box-shadow:inset 0 0 120px rgba(239,68,68,0.38),inset 0 0 0 4px rgba(239,68,68,0.75)}}
+
+.no-detect{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  font-size:12px;font-weight:500;color:rgba(255,255,255,0.26);
+  text-align:center;z-index:6;display:none;line-height:2.1;
+  background:rgba(0,0,0,0.36);padding:14px 22px;
+  border-radius:14px;backdrop-filter:blur(20px);
+  border:1px solid rgba(255,255,255,0.07);
+}
+
+/* LAUNCH SCREEN */
+#launchScreen{
+  position:absolute;inset:0;z-index:30;
+  background:rgba(6,6,16,0.96);backdrop-filter:blur(60px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  overflow-y:auto;
+}
+.l-rings{position:absolute;inset:0;pointer-events:none;overflow:hidden;}
+.l-ring{
+  position:absolute;border-radius:50%;
+  border:1px solid rgba(59,130,246,0.07);
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  animation:rpulse 9s ease-in-out infinite;
+}
+.l-ring:nth-child(1){width:220px;height:220px;animation-delay:0s;}
+.l-ring:nth-child(2){width:440px;height:440px;animation-delay:-2.2s;}
+.l-ring:nth-child(3){width:660px;height:660px;animation-delay:-4.4s;}
+.l-ring:nth-child(4){width:880px;height:880px;animation-delay:-6.6s;}
+@keyframes rpulse{0%,100%{opacity:0.4;transform:translate(-50%,-50%)scale(1)}50%{opacity:0.9;transform:translate(-50%,-50%)scale(1.02)}}
+
+.l-inner{
+  position:relative;z-index:2;
+  display:flex;flex-direction:column;align-items:center;
+  max-width:480px;width:92%;padding:18px 0 30px;
+  animation:lin 0.5s cubic-bezier(.22,.68,0,1.2) both;
+}
+@keyframes lin{from{opacity:0;transform:translateY(18px)scale(0.97)}to{opacity:1;transform:none}}
+
+/* Logo icon on launch — SVG, no emoji */
+.l-icon{
+  width:72px;height:72px;border-radius:20px;
+  background:linear-gradient(145deg,rgba(59,130,246,0.22),rgba(6,182,212,0.1));
+  border:1px solid rgba(59,130,246,0.28);
+  display:flex;align-items:center;justify-content:center;
+  margin-bottom:16px;
+  box-shadow:0 18px 56px rgba(59,130,246,0.18),0 0 0 1px rgba(255,255,255,0.04);
+  animation:ihov 4.5s ease-in-out infinite;
+}
+.l-icon svg{width:38px;height:38px;stroke:var(--cyan);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
+@keyframes ihov{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+
+.l-title{font-size:22px;font-weight:800;letter-spacing:-0.5px;margin-bottom:4px;text-align:center;}
+.l-sub{font-size:12px;color:var(--t3);margin-bottom:22px;text-align:center;line-height:1.75;}
+.l-name{color:var(--cyan);font-weight:800;}
+
+.feat-strip{width:100%;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;justify-content:center;}
+.feat-badge{
+  font-size:10px;font-weight:700;padding:4px 11px;border-radius:20px;letter-spacing:0.2px;
+}
+.fb-orange{background:rgba(249,115,22,0.14);color:var(--orange);border:1px solid rgba(249,115,22,0.3);}
+.fb-purple{background:rgba(168,85,247,0.14);color:var(--purple);border:1px solid rgba(168,85,247,0.3);}
+.fb-cyan  {background:rgba(6,182,212,0.14); color:var(--cyan);  border:1px solid rgba(6,182,212,0.3);}
+.fb-green {background:rgba(34,197,94,0.14); color:var(--green); border:1px solid rgba(34,197,94,0.3);}
+
+#httpsCard{
+  display:none;width:100%;margin-bottom:12px;
+  background:rgba(249,115,22,0.07);border:1px solid rgba(249,115,22,0.22);
+  border-radius:var(--rmd);padding:12px 14px;
+}
+.ht-t{font-size:11px;font-weight:700;color:var(--orange);margin-bottom:4px;}
+.ht-b{font-size:11px;color:rgba(255,200,100,0.62);line-height:1.65;}
+.ht-b code{background:rgba(249,115,22,0.12);color:var(--orange);padding:1px 5px;border-radius:4px;font-size:10px;}
+
+.guide-block{
+  width:100%;margin-bottom:16px;
+  background:var(--g1);border:1px solid var(--gbd);
+  border-radius:var(--rmd);padding:14px 16px;
+}
+.gb-title{font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;}
+.gb-steps{display:flex;flex-direction:column;gap:8px;}
+.g-step{display:flex;align-items:flex-start;gap:10px;}
+.g-num{min-width:20px;height:20px;border-radius:50%;background:rgba(59,130,246,0.13);border:1px solid rgba(59,130,246,0.3);font-size:10px;font-weight:700;color:var(--blue);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.g-txt{font-size:12px;color:var(--t2);line-height:1.55;padding-top:2px;}
+.g-txt b{color:var(--cyan);font-weight:600;}
+
+#startBtn{
+  width:100%;padding:15px;
+  background:linear-gradient(135deg,rgba(59,130,246,0.78),rgba(6,182,212,0.58));
+  border:1px solid rgba(6,182,212,0.35);border-radius:var(--rmd);
+  color:#fff;font-size:14px;font-weight:700;font-family:var(--ui);
+  cursor:pointer;transition:all 0.25s;margin-bottom:10px;
+  box-shadow:0 8px 30px rgba(59,130,246,0.26);letter-spacing:0.2px;
+}
+#startBtn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 12px 40px rgba(59,130,246,0.4);}
+#startBtn:disabled{opacity:0.44;cursor:not-allowed;}
+.btn-sp{display:inline-block;margin-right:5px;}
+#startBtn.loading .btn-sp{animation:spin 1s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+#errCard{
+  display:none;width:100%;margin-top:8px;
+  background:rgba(239,68,68,0.07);border:1px solid rgba(239,68,68,0.24);
+  border-radius:var(--rmd);padding:13px;
+}
+.err-h{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--red);margin-bottom:5px;}
+.err-code{font-size:10px;color:rgba(255,100,100,0.52);background:rgba(239,68,68,0.1);padding:2px 7px;border-radius:4px;margin-bottom:5px;font-family:var(--mono);}
+.err-msg{font-size:11px;color:rgba(255,180,180,0.72);line-height:1.6;}
+
+/* CALIBRATION OVERLAY */
+#calOverlay{
+  position:absolute;inset:0;z-index:20;display:none;
+  flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(6,6,16,0.8);backdrop-filter:blur(40px);
+}
+.cal-box{
+  background:rgba(12,12,28,0.92);border:1px solid var(--gbdb);
+  border-radius:26px;padding:28px 32px;
+  text-align:center;max-width:370px;width:90%;
+  box-shadow:0 32px 80px rgba(0,0,0,0.6);
+  animation:lin 0.3s ease both;
+}
+.cal-t{font-size:17px;font-weight:800;margin-bottom:6px;}
+.cal-s{font-size:12px;color:var(--t2);margin-bottom:16px;line-height:1.65;}
+.cal-stat{font-size:11px;font-weight:600;color:var(--yellow);min-height:18px;margin-bottom:12px;}
+.cal-checks{display:flex;gap:12px;margin-bottom:16px;justify-content:center;flex-wrap:wrap;}
+.ck-item{display:flex;flex-direction:column;align-items:center;gap:5px;}
+.ck-dot{width:13px;height:13px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.16);background:transparent;transition:all 0.3s;}
+.ck-dot.ok {background:var(--green);border-color:var(--green);box-shadow:0 0 10px rgba(34,197,94,0.48);}
+.ck-dot.bad{background:rgba(239,68,68,0.22);border-color:var(--red);}
+.ck-lbl{font-size:10px;color:var(--t3);font-weight:600;}
+.cal-cd{font-size:66px;font-weight:800;font-family:var(--mono);color:var(--blue);line-height:1;margin:5px 0 14px;display:none;letter-spacing:-3px;animation:cpulse 1s ease-in-out infinite;}
+@keyframes cpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.cal-done{font-size:14px;font-weight:700;color:var(--green);display:none;margin-bottom:11px;}
+#calStartBtn{
+  width:100%;padding:12px;
+  background:linear-gradient(135deg,rgba(59,130,246,0.62),rgba(6,182,212,0.48));
+  border:1px solid rgba(6,182,212,0.3);border-radius:var(--rsm);
+  color:#fff;font-size:12px;font-weight:700;font-family:var(--ui);
+  cursor:pointer;transition:all 0.2s;margin-bottom:8px;
+}
+#calStartBtn:disabled{opacity:0.32;cursor:not-allowed;}
+#calCancelBtn{background:transparent;border:none;color:var(--t3);font-size:11px;cursor:pointer;text-decoration:underline;}
+
+/* RIGHT PANEL */
+.side-panel{
+  background:var(--bg-panel);
+  backdrop-filter:blur(40px) saturate(180%);
+  border-left:1px solid var(--gbd);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.tab-row{display:flex;gap:3px;padding:10px 10px 0;flex-shrink:0;}
+.tab-btn{
+  flex:1;font-size:11px;font-weight:700;font-family:var(--ui);
+  padding:8px 4px;border:none;border-radius:8px 8px 0 0;
+  cursor:pointer;color:var(--t3);background:transparent;
+  transition:all 0.2s;letter-spacing:0.2px;
+}
+.tab-btn.active{background:rgba(255,255,255,0.06);color:var(--t1);border-bottom:2px solid var(--blue);}
+.tab-btn:hover:not(.active){color:var(--t2);}
+
+.panel-page{flex:1;overflow-y:auto;overflow-x:hidden;display:none;padding:11px;}
+.panel-page.active{display:block;}
+.panel-page::-webkit-scrollbar{width:0;}
+
+.sec{margin-bottom:12px;}
+.sec-lbl{font-size:9px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:1.2px;margin-bottom:8px;padding:0 2px;}
+
+.gc{background:var(--g1);border:1px solid var(--gbd);border-radius:var(--rmd);padding:12px;transition:border-color 0.3s;}
+.gc.good  {border-color:rgba(34,197,94,0.3);}
+.gc.warn  {border-color:rgba(234,179,8,0.3);}
+.gc.danger{border-color:rgba(239,68,68,0.35);background:rgba(239,68,68,0.04);}
+
+/* DETECTION CARDS */
+.det-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:9px;}
+.det-card{
+  border-radius:var(--rmd);padding:11px 10px;
+  border:1px solid rgba(255,255,255,0.07);
+  background:rgba(255,255,255,0.025);transition:all 0.32s;
+}
+.det-card.t-shoulder{background:rgba(249,115,22,0.09); border-color:rgba(249,115,22,0.34);}
+.det-card.t-turtle  {background:rgba(168,85,247,0.09); border-color:rgba(168,85,247,0.34);}
+.det-card.t-tilt    {background:rgba(6,182,212,0.09);  border-color:rgba(6,182,212,0.34);}
+.det-card.t-neck    {background:rgba(239,68,68,0.09);  border-color:rgba(239,68,68,0.34);}
+.det-card.t-trunk   {background:rgba(234,179,8,0.09);  border-color:rgba(234,179,8,0.34);}
+
+/* detection card icon using a small colored marker */
+.det-mark{width:10px;height:10px;border-radius:50%;margin-bottom:7px;flex-shrink:0;}
+.m-shoulder{background:var(--orange);}
+.m-turtle  {background:var(--purple);}
+.m-tilt    {background:var(--cyan);}
+.m-neck    {background:var(--red);}
+.m-trunk   {background:var(--yellow);}
+
+.det-name{font-size:10px;font-weight:700;color:var(--t2);margin-bottom:4px;letter-spacing:0.3px;}
+.det-val{font-size:20px;font-weight:800;font-family:var(--mono);color:var(--t3);transition:color 0.3s;}
+.det-val.c-shoulder{color:var(--orange);}
+.det-val.c-turtle  {color:var(--purple);}
+.det-val.c-tilt    {color:var(--cyan);}
+.det-val.c-neck    {color:var(--red);}
+.det-val.c-trunk   {color:var(--yellow);}
+.det-unit{font-size:9px;color:var(--t3);margin-top:1px;}
+.det-status{margin-top:5px;font-size:10px;font-weight:700;letter-spacing:0.3px;color:var(--t3);transition:color 0.3s;}
+.det-status.ok{color:var(--green);}
+.det-status.bad-shoulder{color:var(--orange);}
+.det-status.bad-turtle  {color:var(--purple);}
+.det-status.bad-tilt    {color:var(--cyan);}
+.det-status.bad-neck    {color:var(--red);}
+.det-status.bad-trunk   {color:var(--yellow);}
+
+/* Tilt full row */
+.tilt-row{
+  border-radius:var(--rmd);padding:10px 13px;
+  border:1px solid rgba(255,255,255,0.07);
+  background:rgba(255,255,255,0.025);
+  display:flex;align-items:center;justify-content:space-between;
+  transition:all 0.32s;margin-bottom:9px;
+}
+.tilt-row.t-tilt{background:rgba(6,182,212,0.09);border-color:rgba(6,182,212,0.34);}
+.tr-left{display:flex;align-items:center;gap:9px;}
+.tr-mark{width:12px;height:12px;border-radius:50%;background:var(--cyan);}
+.tr-info{}
+.tr-name{font-size:10px;font-weight:700;color:var(--t2);}
+.tr-dir {font-size:10px;color:var(--t3);margin-top:1px;}
+.tr-right{text-align:right;}
+.tr-val{font-size:22px;font-weight:800;font-family:var(--mono);color:var(--t3);transition:color 0.3s;}
+.tr-val.active{color:var(--cyan);}
+.tr-sub{font-size:10px;color:var(--t3);margin-top:1px;}
+
+/* RULA ring */
+.rula-grand-row{display:flex;align-items:center;gap:12px;margin-bottom:9px;}
+.ring-wrap{position:relative;width:66px;height:66px;flex-shrink:0;}
+.r-svg{width:66px;height:66px;transform:rotate(-90deg);}
+.r-bg{fill:none;stroke:rgba(255,255,255,0.06);stroke-width:5;}
+.r-fill{fill:none;stroke:var(--green);stroke-width:5;stroke-linecap:round;stroke-dasharray:188.5;stroke-dashoffset:188.5;transition:stroke-dashoffset 0.6s ease,stroke 0.4s;}
+.r-fill.warn  {stroke:var(--yellow);}
+.r-fill.danger{stroke:var(--red);}
+.r-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;font-family:var(--mono);color:var(--green);transition:color 0.3s;}
+.r-num.warn  {color:var(--yellow);}
+.r-num.danger{color:var(--red);}
+.r-num.na    {color:var(--t3);font-size:16px;}
+.rula-info{}
+.rula-lv{font-size:12px;font-weight:700;color:var(--green);margin-bottom:2px;transition:color 0.3s;}
+.rula-lv.warn  {color:var(--yellow);}
+.rula-lv.danger{color:var(--red);}
+.rula-act{font-size:10px;color:var(--t2);line-height:1.5;}
+
+.ab-row{display:flex;overflow:hidden;border-radius:var(--rsm);border:1px solid var(--gbd);background:rgba(255,255,255,0.025);margin-bottom:9px;}
+.ab-cell{flex:1;padding:8px 10px;text-align:center;border-right:1px solid var(--gbd);}
+.ab-cell:last-child{border-right:none;}
+.ab-lbl{font-size:9px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:2px;}
+.ab-val{font-size:17px;font-weight:800;font-family:var(--mono);color:var(--cyan);}
+
+/* Score chips */
+.s-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}
+.s-chip{background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.07);border-radius:var(--rsm);padding:8px 5px;text-align:center;transition:all 0.3s;}
+.s-chip.good  {border-color:rgba(34,197,94,0.25);background:rgba(34,197,94,0.05);}
+.s-chip.warn  {border-color:rgba(234,179,8,0.28);background:rgba(234,179,8,0.05);}
+.s-chip.danger{border-color:rgba(239,68,68,0.3); background:rgba(239,68,68,0.05);}
+.sc-lbl{font-size:9px;color:var(--t3);font-weight:700;text-transform:uppercase;margin-bottom:3px;letter-spacing:0.5px;}
+.sc-val{font-size:20px;font-weight:800;font-family:var(--mono);color:var(--green);transition:color 0.3s;}
+.sc-val.warn  {color:var(--yellow);}
+.sc-val.danger{color:var(--red);}
+.sc-val.na    {color:var(--t3);font-size:14px;}
+
+/* Angle items */
+.ang-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.ang-item{display:flex;flex-direction:column;gap:4px;}
+.ang-hdr{display:flex;justify-content:space-between;align-items:baseline;}
+.ang-name{font-size:10px;color:var(--t3);font-weight:600;}
+.ang-vw{display:flex;align-items:baseline;gap:2px;}
+.ang-val{font-size:19px;font-weight:800;font-family:var(--mono);color:var(--green);transition:color 0.3s;}
+.ang-val.warn  {color:var(--yellow);}
+.ang-val.danger{color:var(--red);}
+.ang-val.na    {color:var(--t3);font-size:13px;}
+.ang-unit{font-size:10px;color:var(--t3);}
+.ang-raw {font-size:10px;color:var(--t3);font-family:var(--mono);}
+.bar-bg{height:3px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden;}
+.bar-f{height:100%;background:var(--green);border-radius:3px;transition:width 0.2s ease,background 0.3s;width:0%;}
+.bar-f.warn  {background:var(--yellow);}
+.bar-f.danger{background:var(--red);}
+
+/* Timer */
+.timer-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.t-item{background:rgba(255,255,255,0.025);border:1px solid var(--gbd);border-radius:var(--rsm);padding:9px 11px;text-align:center;}
+.t-lbl{font-size:9px;color:var(--t3);font-weight:700;text-transform:uppercase;margin-bottom:3px;letter-spacing:0.5px;}
+.t-val{font-size:18px;font-weight:800;font-family:var(--mono);color:var(--t1);}
+.t-val.bad {color:var(--red);}
+.t-val.warn{color:var(--yellow);}
+
+/* Streak */
+.streak-wrap{margin-top:8px;}
+.streak-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;}
+.streak-lbl{font-size:10px;color:var(--t3);}
+.streak-v{font-size:12px;font-weight:800;font-family:var(--mono);color:var(--yellow);}
+.streak-v.fired{color:var(--red);}
+.beep-bg{height:5px;background:rgba(255,255,255,0.05);border-radius:5px;overflow:hidden;}
+.beep-f{height:100%;background:linear-gradient(90deg,var(--yellow),var(--orange));border-radius:5px;transition:width 0.15s linear;width:0%;}
+.beep-f.alert{background:linear-gradient(90deg,var(--orange),var(--red));}
+.streak-ticks{display:flex;justify-content:space-between;margin-top:3px;}
+.stk{font-size:9px;color:var(--t3);font-family:var(--mono);}
+
+/* Cal state */
+.cal-state{background:rgba(255,255,255,0.025);border:1px solid var(--gbd);border-radius:var(--rsm);padding:9px 11px;font-size:11px;color:var(--t3);line-height:1.6;}
+.cal-state.calibrated{border-color:rgba(34,197,94,0.3);color:var(--green);background:rgba(34,197,94,0.05);}
+.cal-offs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;font-size:10px;color:var(--t3);}
+.cal-ov{color:var(--cyan);font-weight:700;font-family:var(--mono);}
+
+#triggerCalBtn,#exportBtn{
+  width:100%;margin-top:8px;padding:11px;
+  border-radius:var(--rsm);font-size:12px;font-weight:700;font-family:var(--ui);
+  cursor:pointer;transition:all 0.2s;letter-spacing:0.2px;
+}
+#triggerCalBtn{background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.28);color:var(--blue);}
+#triggerCalBtn:hover:not(:disabled){background:rgba(59,130,246,0.2);transform:translateY(-1px);}
+#triggerCalBtn:disabled{opacity:0.28;cursor:not-allowed;}
+#exportBtn{background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.28);color:var(--green);}
+#exportBtn:hover:not(:disabled){background:rgba(34,197,94,0.2);transform:translateY(-1px);}
+#exportBtn:disabled{opacity:0.28;cursor:not-allowed;}
+
+#chartCanvas{width:100%;height:76px;display:block;border-radius:var(--rsm);border:1px solid var(--gbd);}
+.chart-legend{display:flex;gap:9px;margin-top:6px;flex-wrap:wrap;}
+.leg{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--t3);}
+.leg-line{width:14px;height:2.5px;border-radius:2px;}
+
+.export-stat{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.025);border:1px solid var(--gbd);border-radius:var(--rsm);padding:9px 12px;font-size:11px;margin-bottom:8px;}
+.es-lbl{color:var(--t2);}
+.es-val{color:var(--cyan);font-weight:700;font-family:var(--mono);}
+
+.th-gt{font-size:9px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;}
+.th-row{display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;}
+.th-n{color:var(--t2);}
+.th-v{color:var(--cyan);font-weight:700;font-family:var(--mono);}
+.divider{height:1px;background:var(--gbd);margin:8px -11px 10px;}
+
+.arm-note{background:rgba(59,130,246,0.05);border:1px solid rgba(59,130,246,0.12);border-radius:var(--rsm);padding:7px 9px;font-size:10px;color:var(--t3);line-height:1.6;margin-bottom:9px;}
+.arm-note b{color:var(--cyan);}
+
+.ema-row{display:flex;justify-content:space-between;align-items:center;margin-top:9px;}
+.ema-lbl{font-size:10px;color:var(--t3);}
+.ema-tog{font-size:10px;font-weight:700;padding:3px 10px;border:1px solid rgba(255,255,255,0.1);border-radius:10px;color:var(--t3);background:rgba(255,255,255,0.04);cursor:pointer;transition:all 0.2s;}
+.ema-tog.on{border-color:rgba(59,130,246,0.4);color:var(--blue);background:rgba(59,130,246,0.1);}
+</style>
+</head>
+<body>
+
+<div class="bg-layer">
+  <div class="bg-blob"></div><div class="bg-blob"></div><div class="bg-blob"></div>
+</div>
+
+<header>
+  <div class="logo-mark">
+    <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+  </div>
+  <div class="logo-words">
+    <div class="logo-title">Chris 的坐姿監控系統</div>
+    <div class="logo-sub">RULA Full · Group A+B · MediaPipe · 圓肩 · 烏龜頸 · 側傾 · 矯正箭頭</div>
+  </div>
+  <div class="hdr-right">
+    <span class="chip chip-off"  id="statusBadge">OFFLINE</span>
+    <span class="chip chip-live" id="liveBadge">LIVE</span>
+    <span class="chip chip-http" id="httpsBadge">HTTP</span>
+    <span class="chip chip-ema"  id="emaBadge">EMA</span>
+    <span class="chip chip-cal"  id="calBadge">CAL</span>
+    <button id="flipBtn" onclick="flipCamera()" title="切換前後鏡頭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><polyline points="15 2 20 7 15 12"/><polyline points="9 22 4 17 9 12"/></svg>
+      切換鏡頭
+    </button>
+  </div>
+</header>
+
+<main>
+  <div class="cam-wrap" id="camArea">
+
+    <!-- LAUNCH SCREEN -->
+    <div id="launchScreen">
+      <div class="l-rings">
+        <div class="l-ring"></div><div class="l-ring"></div>
+        <div class="l-ring"></div><div class="l-ring"></div>
+      </div>
+      <div class="l-inner">
+        <div class="l-icon">
+          <!-- Human figure SVG -->
+          <svg viewBox="0 0 48 48">
+            <circle cx="24" cy="8" r="4"/>
+            <line x1="24" y1="12" x2="24" y2="28"/>
+            <line x1="14" y1="18" x2="34" y2="18"/>
+            <line x1="24" y1="28" x2="16" y2="42"/>
+            <line x1="24" y1="28" x2="32" y2="42"/>
+          </svg>
+        </div>
+        <div class="l-title">Chris <span class="l-name">的坐姿監控系統</span></div>
+        <div class="l-sub">RULA Full · Group A+B · MediaPipe · EMA<br>即時偵測 · 矯正箭頭引導</div>
+        <div class="feat-strip">
+          <span class="feat-badge fb-orange">圓肩偵測</span>
+          <span class="feat-badge fb-purple">烏龜頸偵測</span>
+          <span class="feat-badge fb-cyan">身體側傾</span>
+          <span class="feat-badge fb-green">矯正箭頭</span>
+        </div>
+        <div id="httpsCard">
+          <div class="ht-t">安全連線提醒</div>
+          <div class="ht-b">目前使用 <code>HTTP</code>，攝影機可能被封鎖。<br>請改用 <code>https://</code> 或 <code>localhost</code></div>
+        </div>
+        <div class="guide-block">
+          <div class="gb-title">使用引導</div>
+          <div class="gb-steps">
+            <div class="g-step"><span class="g-num">1</span><span class="g-txt">點擊「啟動攝影機」，允許瀏覽器攝影機權限</span></div>
+            <div class="g-step"><span class="g-num">2</span><span class="g-txt">確保<b>耳、肩、肘、腕、髖</b>皆在畫面中</span></div>
+            <div class="g-step"><span class="g-num">3</span><span class="g-txt">點選「開始校準」建立基準，自動計算完整 RULA 分數</span></div>
+            <div class="g-step"><span class="g-num">4</span><span class="g-txt">偵測到不良姿勢時，畫面出現<b>矯正箭頭</b>引導調整方向</span></div>
+          </div>
+        </div>
+        <button id="startBtn" onclick="handleStart()"><span class="btn-sp">&#9654;</span> 啟動攝影機</button>
+        <div id="errCard">
+          <div class="err-h"><span id="errTitle">無法存取攝影機</span></div>
+          <div class="err-code" id="errCode"></div>
+          <div class="err-msg" id="errMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div class="danger-vfx" id="dangerVfx"></div>
+    <div class="no-detect" id="noDetect">偵測中…<br>請確認上半身在畫面中</div>
+    <div class="fps-pill" id="fpsTag">--</div>
+
+    <!-- RULA badge — hidden until active -->
+    <div class="rula-badge" id="rulaBadge" style="display:none">
+      <div class="rb-score" id="badgeScore">-</div>
+      <div>
+        <div class="rb-label">RULA GRAND</div>
+        <div class="rb-lv" id="badgeLv">等待偵測</div>
+      </div>
+    </div>
+
+    <!-- Alert pills -->
+    <div class="alert-pills">
+      <div class="ap ap-sh" id="pillShoulder"><span class="ap-dot"></span>圓肩</div>
+      <div class="ap ap-tu" id="pillTurtle">  <span class="ap-dot"></span>烏龜頸</div>
+      <div class="ap ap-ti" id="pillTilt">    <span class="ap-dot"></span>身體側傾</div>
+      <div class="ap ap-nk" id="pillNeck">    <span class="ap-dot"></span>頸部前傾</div>
+      <div class="ap ap-tr" id="pillTrunk">   <span class="ap-dot"></span>軀幹彎曲</div>
+    </div>
+
+    <!-- Calibration overlay -->
+    <div id="calOverlay">
+      <div class="cal-box">
+        <div class="cal-t">姿勢校準</div>
+        <div class="cal-s">系統將捕捉您的「標準坐姿」作為 0° 基準<br>請確認上半身全入鏡後再按開始</div>
+        <div class="cal-stat" id="calStatus">— 偵測入鏡中 —</div>
+        <div class="cal-checks">
+          <div class="ck-item"><div class="ck-dot" id="chkEar"></div><div class="ck-lbl">耳朵</div></div>
+          <div class="ck-item"><div class="ck-dot" id="chkSh"></div> <div class="ck-lbl">肩膀</div></div>
+          <div class="ck-item"><div class="ck-dot" id="chkElb"></div><div class="ck-lbl">手肘</div></div>
+          <div class="ck-item"><div class="ck-dot" id="chkWr"></div> <div class="ck-lbl">手腕</div></div>
+          <div class="ck-item"><div class="ck-dot" id="chkHip"></div><div class="ck-lbl">髖部</div></div>
+        </div>
+        <div class="cal-cd" id="calCountdown">3</div>
+        <div class="cal-done" id="calDoneMsg">校準完成</div>
+        <button id="calStartBtn" onclick="startCalibration()" disabled>開始校準（需全身入鏡）</button>
+        <button id="calCancelBtn" onclick="closeCalOverlay()">取消</button>
+      </div>
+    </div>
+
+  </div><!-- /cam-wrap -->
+
+  <!-- RIGHT PANEL -->
+  <div class="side-panel">
+    <div class="tab-row">
+      <button class="tab-btn active" id="tabPosture" onclick="switchTab('posture')">姿勢</button>
+      <button class="tab-btn"        id="tabAngles"  onclick="switchTab('angles')">角度</button>
+      <button class="tab-btn"        id="tabRula"    onclick="switchTab('rula')">RULA</button>
+      <button class="tab-btn"        id="tabData"    onclick="switchTab('data')">數據</button>
+    </div>
+
+    <!-- TAB: POSTURE -->
+    <div class="panel-page active" id="pagePosture">
+      <div class="sec">
+        <div class="sec-lbl">姿勢偵測模組</div>
+        <div class="det-grid">
+          <div class="det-card" id="cardShoulder">
+            <div class="det-mark m-shoulder"></div>
+            <div class="det-name">圓肩</div>
+            <div class="det-val" id="dShVal">--</div>
+            <div class="det-unit">頭肩水平距</div>
+            <div class="det-status" id="dShStat">—</div>
+          </div>
+          <div class="det-card" id="cardTurtle">
+            <div class="det-mark m-turtle"></div>
+            <div class="det-name">烏龜頸</div>
+            <div class="det-val" id="dTuVal">--</div>
+            <div class="det-unit">頭部前伸量</div>
+            <div class="det-status" id="dTuStat">—</div>
+          </div>
+        </div>
+        <div class="tilt-row" id="cardTilt">
+          <div class="tr-left">
+            <div class="tr-mark"></div>
+            <div class="tr-info">
+              <div class="tr-name">身體左右側傾</div>
+              <div class="tr-dir" id="dTiDir">方向 —</div>
+            </div>
+          </div>
+          <div class="tr-right">
+            <div class="tr-val" id="dTiVal">--°</div>
+            <div class="tr-sub">肩線角度</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-lbl">RULA 總覽</div>
+        <div class="gc" id="rulaCardP">
+          <div class="rula-grand-row">
+            <div class="ring-wrap">
+              <svg class="r-svg" viewBox="0 0 72 72">
+                <circle class="r-bg" cx="36" cy="36" r="30"/>
+                <circle class="r-fill" id="rulaRingP" cx="36" cy="36" r="30"/>
+              </svg>
+              <div class="r-num na" id="rulaNumP">-</div>
+            </div>
+            <div class="rula-info">
+              <div class="rula-lv" id="rulaLvP">等待偵測</div>
+              <div class="rula-act" id="rulaActP">請啟動攝影機</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-lbl">姿勢計時</div>
+        <div class="timer-grid">
+          <div class="t-item"><div class="t-lbl">Session</div><div class="t-val" id="tSession">00:00</div></div>
+          <div class="t-item"><div class="t-lbl">不良姿勢</div><div class="t-val bad" id="tBad">00:00</div></div>
+          <div class="t-item" style="grid-column:1/-1"><div class="t-lbl">不良比例</div><div class="t-val warn" id="tPct">--%</div></div>
+        </div>
+        <div class="streak-wrap">
+          <div class="streak-hdr">
+            <span class="streak-lbl">連續不良（觸發 ≥3s）</span>
+            <span class="streak-v" id="streakVal">0.0s</span>
+          </div>
+          <div class="beep-bg"><div class="beep-f" id="beepBar"></div></div>
+          <div class="streak-ticks">
+            <span class="stk">0s</span>
+            <span class="stk" style="color:var(--yellow)">警示 @3s</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-lbl">姿勢校準</div>
+        <div class="cal-state" id="calStateCard">尚未校準 — 使用垂直絕對角度</div>
+        <div class="cal-offs" id="calOffsetRow" style="display:none">
+          <span>頸 <span class="cal-ov" id="calNeckOff">--°</span></span>
+          <span>幹 <span class="cal-ov" id="calTrunkOff">--°</span></span>
+        </div>
+        <button id="triggerCalBtn" onclick="openCalOverlay()" disabled>開始校準</button>
+      </div>
+    </div>
+
+    <!-- TAB: ANGLES -->
+    <div class="panel-page" id="pageAngles">
+      <div class="sec">
+        <div class="sec-lbl">Group B — 頸幹腿部</div>
+        <div class="gc" style="margin-bottom:8px">
+          <div class="ang-item" style="margin-bottom:10px">
+            <div class="ang-hdr"><span class="ang-name">頸部前傾</span><div class="ang-vw"><span class="ang-val" id="neckVal">--</span><span class="ang-unit">°</span></div></div>
+            <div class="ang-raw" id="neckRawLbl">原始: -- °</div>
+            <div class="bar-bg" style="margin-top:4px"><div class="bar-f" id="neckBar"></div></div>
+          </div>
+          <div class="ang-item">
+            <div class="ang-hdr"><span class="ang-name">軀幹彎曲</span><div class="ang-vw"><span class="ang-val" id="trunkVal">--</span><span class="ang-unit">°</span></div></div>
+            <div class="ang-raw" id="trunkRawLbl">原始: -- °</div>
+            <div class="bar-bg" style="margin-top:4px"><div class="bar-f" id="trunkBar"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-lbl">Group A — 上肢</div>
+        <div class="arm-note"><b>偵測說明：</b>手肘與手腕需入鏡才能計算 Group A。</div>
+        <div class="gc" style="margin-bottom:8px">
+          <div class="ang-grid">
+            <div class="ang-item"><div class="ang-hdr"><span class="ang-name">上臂 L</span><div class="ang-vw"><span class="ang-val" id="uaLVal">--</span><span class="ang-unit">°</span></div></div><div class="bar-bg"><div class="bar-f" id="uaLBar"></div></div></div>
+            <div class="ang-item"><div class="ang-hdr"><span class="ang-name">上臂 R</span><div class="ang-vw"><span class="ang-val" id="uaRVal">--</span><span class="ang-unit">°</span></div></div><div class="bar-bg"><div class="bar-f" id="uaRBar"></div></div></div>
+            <div class="ang-item"><div class="ang-hdr"><span class="ang-name">下臂 L</span><div class="ang-vw"><span class="ang-val" id="laLVal">--</span><span class="ang-unit">°</span></div></div><div class="bar-bg"><div class="bar-f" id="laLBar"></div></div></div>
+            <div class="ang-item"><div class="ang-hdr"><span class="ang-name">下臂 R</span><div class="ang-vw"><span class="ang-val" id="laRVal">--</span><span class="ang-unit">°</span></div></div><div class="bar-bg"><div class="bar-f" id="laRBar"></div></div></div>
+            <div class="ang-item"><div class="ang-hdr"><span class="ang-name">手腕 L</span><div class="ang-vw"><span class="ang-val" id="wrLVal">--</span><span class="ang-unit">°</span></div></div><div class="bar-bg"><div class="bar-f" id="wrLBar"></div></div></div>
+            <div class="ang-item"><div class="ang-hdr"><span class="ang-name">手腕 R</span><div class="ang-vw"><span class="ang-val" id="wrRVal">--</span><span class="ang-unit">°</span></div></div><div class="bar-bg"><div class="bar-f" id="wrRBar"></div></div></div>
+          </div>
+          <div class="ema-row">
+            <span class="ema-lbl">EMA 濾波 (α=0.2)</span>
+            <button class="ema-tog on" id="emaToggle" onclick="toggleEMA()">ON</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: RULA -->
+    <div class="panel-page" id="pageRula">
+      <div class="sec">
+        <div class="sec-lbl">RULA 完整評分</div>
+        <div class="gc" id="rulaCard" style="margin-bottom:9px">
+          <div class="rula-grand-row">
+            <div class="ring-wrap">
+              <svg class="r-svg" viewBox="0 0 72 72">
+                <circle class="r-bg" cx="36" cy="36" r="30"/>
+                <circle class="r-fill" id="rulaRingFill" cx="36" cy="36" r="30"/>
+              </svg>
+              <div class="r-num na" id="rulaNum">-</div>
+            </div>
+            <div class="rula-info">
+              <div class="rula-lv" id="rulaLv">等待偵測</div>
+              <div class="rula-act" id="rulaAct">請啟動攝影機</div>
+            </div>
+          </div>
+        </div>
+        <div class="ab-row" style="margin-bottom:9px">
+          <div class="ab-cell"><div class="ab-lbl">Group A</div><div class="ab-val" id="rulaA">-</div></div>
+          <div class="ab-cell"><div class="ab-lbl">Group B</div><div class="ab-val" id="rulaB">-</div></div>
+          <div class="ab-cell"><div class="ab-lbl">Grand</div>  <div class="ab-val" id="rulaGrand">-</div></div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-lbl">各部位評分</div>
+        <div class="s-chips">
+          <div class="s-chip" id="chipNeck"> <div class="sc-lbl">頸部</div><div class="sc-val na" id="chipNeckVal">-</div></div>
+          <div class="s-chip" id="chipTrunk"><div class="sc-lbl">軀幹</div><div class="sc-val na" id="chipTrunkVal">-</div></div>
+          <div class="s-chip" id="chipLeg">  <div class="sc-lbl">腿部</div><div class="sc-val na" id="chipLegVal">1</div></div>
+          <div class="s-chip" id="chipUA">   <div class="sc-lbl">上臂</div><div class="sc-val na" id="chipUAVal">-</div></div>
+          <div class="s-chip" id="chipLA">   <div class="sc-lbl">下臂</div><div class="sc-val na" id="chipLAVal">-</div></div>
+          <div class="s-chip" id="chipWR">   <div class="sc-lbl">手腕</div><div class="sc-val na" id="chipWRVal">-</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: DATA -->
+    <div class="panel-page" id="pageData">
+      <div class="sec">
+        <div class="sec-lbl">角度歷史（近60幀）</div>
+        <canvas id="chartCanvas" width="296" height="76"></canvas>
+        <div class="chart-legend">
+          <div class="leg"><div class="leg-line" style="background:#06b6d4"></div>頸部</div>
+          <div class="leg"><div class="leg-line" style="background:#eab308"></div>軀幹</div>
+          <div class="leg"><div class="leg-line" style="background:#f97316"></div>上臂avg</div>
+          <div class="leg"><div class="leg-line" style="background:#a855f7"></div>圓肩</div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-lbl">數據匯出</div>
+        <div class="export-stat">
+          <span class="es-lbl">已記錄</span>
+          <span class="es-val" id="recordCount">0 幀</span>
+        </div>
+        <button id="exportBtn" onclick="exportCSV()" disabled>下載完整 RULA 報告 CSV</button>
+      </div>
+      <div class="sec">
+        <div class="sec-lbl">RULA 門檻參考</div>
+        <div class="gc">
+          <div class="th-gt">Group B</div>
+          <div class="th-row"><span class="th-n">頸部 正常</span><span class="th-v">&lt;10°</span></div>
+          <div class="th-row"><span class="th-n">頸部 警告</span><span class="th-v">10–20°</span></div>
+          <div class="th-row"><span class="th-n">頸部 危險</span><span class="th-v">&gt;20°</span></div>
+          <div class="th-row"><span class="th-n">軀幹 正常</span><span class="th-v">&lt;10°</span></div>
+          <div class="th-row"><span class="th-n">軀幹 危險</span><span class="th-v">&gt;20°</span></div>
+          <div class="divider"></div>
+          <div class="th-gt">Group A</div>
+          <div class="th-row"><span class="th-n">上臂 中立</span><span class="th-v">0–20°</span></div>
+          <div class="th-row"><span class="th-n">下臂 中立</span><span class="th-v">60–100°</span></div>
+          <div class="th-row"><span class="th-n">手腕 中立</span><span class="th-v">&lt;15°</span></div>
+          <div class="divider"></div>
+          <div class="th-gt">新增偵測門檻</div>
+          <div class="th-row"><span class="th-n">圓肩 警告</span><span class="th-v">前移 &gt;5%W</span></div>
+          <div class="th-row"><span class="th-n">烏龜頸 警告</span><span class="th-v">前移 &gt;8%W</span></div>
+          <div class="th-row"><span class="th-n">側傾 警告</span><span class="th-v">&gt;3°</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+<script>
+// ═══════════════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════════════
+const NECK_W=10, NECK_D=20, TRUNK_W=10, TRUNK_D=20;
+const UA_W=20, UA_D=45, LA_LO=60, LA_HI=100, WR_W=15, WR_D=30;
+const BEEP_THRESH=3, BEEP_CD=5, EMA_A=0.2, HIST=60, LOG_MAX=10000;
+const SHOULDER_THR=0.05; // rounded shoulder: >5% canvas width
+const TURTLE_THR  =0.08; // turtle neck: >8% canvas width
+const TILT_THR    =3;    // lateral tilt: >3°
+
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+let sessionStart=null, badStart=null, badTotal=0, lastBeep=0;
+let prevTs=Date.now(), fps=0;
+let neckHist=[], trunkHist=[], uaHist=[], shoulderHist=[];
+let audioCtx=null, emaOn=true;
+let emaNeck=null, emaTrunk=null;
+let emaUAL=null, emaUAR=null, emaLAL=null, emaLAR=null, emaWRL=null, emaWRR=null;
+let emaSh=null, emaTu=null, emaTi=null;
+let dataLog=[], currentTab='posture';
+let facingMode='user', activeStream=null, activePose=null;
+let isSwitching=false, rafId=null, poseReady=false, frameRunning=false;
+let calPhase='idle', calNeckBase=0, calTrunkBase=0;
+let calCount=3, calTimer=null, calBuf=[];
+
+// ── Tabs ──
+function switchTab(name){
+  currentTab=name;
+  ['posture','angles','rula','data'].forEach(t=>{
+    const c=t[0].toUpperCase()+t.slice(1);
+    document.getElementById('tab'+c).classList.toggle('active',t===name);
+    document.getElementById('page'+c).classList.toggle('active',t===name);
+  });
+}
+
+// ── Env check ──
+(function(){
+  const ok=location.protocol==='https:'||['localhost','127.0.0.1','::1'].includes(location.hostname);
+  if(!ok){document.getElementById('httpsCard').style.display='block';document.getElementById('httpsBadge').style.display='block';}
+  if(!navigator.mediaDevices?.getUserMedia){showErr('API 不支援','NotSupportedError','此瀏覽器不支援攝影機 API。');document.getElementById('startBtn').disabled=true;}
+})();
+
+// ── Errors ──
+const ERR_MAP={
+  NotAllowedError: {t:'攝影機權限被拒絕',m:'請在網址列允許攝影機存取後重新整理。'},
+  NotFoundError:   {t:'找不到攝影機',    m:'請確認攝影機已連接並安裝驅動。'},
+  NotReadableError:{t:'攝影機被佔用',    m:'請關閉 Zoom/Teams 等程式後重試。'},
+  SecurityError:   {t:'安全性限制',      m:'請使用 https:// 或 localhost。'},
+  DEFAULT:         {t:'未知錯誤',        m:'請重新整理頁面後再試。'}
+};
+function showErr(title,code,msg){
+  document.getElementById('errCard').style.display='block';
+  document.getElementById('errTitle').textContent=title;
+  document.getElementById('errCode').textContent=code;
+  document.getElementById('errMsg').textContent=msg;
+  const b=document.getElementById('startBtn');
+  b.disabled=false; b.classList.remove('loading'); b.innerHTML='<span class="btn-sp">&#8635;</span> 重試';
+}
+function hideErr(){document.getElementById('errCard').style.display='none';}
+
+// ── Pose ──
+async function initPose(){
+  const p=new Pose({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/pose/${f}`});
+  p.setOptions({modelComplexity:1,smoothLandmarks:true,enableSegmentation:false,minDetectionConfidence:0.6,minTrackingConfidence:0.5});
+  p.onResults(onPoseResults);
+  await p.initialize();
+  activePose=p; poseReady=true;
+}
+function startRAF(){
+  stopRAF();
+  const vid=document.getElementById('video');
+  async function tick(){
+    if(!poseReady||!activePose||!activeStream){rafId=requestAnimationFrame(tick);return;}
+    if(!frameRunning&&vid.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA){
+      frameRunning=true;
+      try{await activePose.send({image:vid});}catch(e){}
+      frameRunning=false;
+    }
+    rafId=requestAnimationFrame(tick);
+  }
+  rafId=requestAnimationFrame(tick);
+}
+function stopRAF(){if(rafId!==null){cancelAnimationFrame(rafId);rafId=null;}frameRunning=false;}
+
+async function hardStop(stream){
+  if(!stream)return;
+  const vid=document.getElementById('video');
+  if(vid.srcObject===stream)vid.srcObject=null;
+  await Promise.all(stream.getTracks().map(t=>new Promise(res=>{
+    if(t.readyState==='ended'){res();return;}
+    t.addEventListener('ended',res,{once:true}); t.stop(); setTimeout(res,500);
+  })));
+}
+async function acquireStream(fm){
+  const rear=fm==='environment';
+  const list=rear
+    ?[{video:{facingMode:{exact:'environment'},width:{ideal:1280},height:{ideal:720}}},{video:{facingMode:'environment'}}]
+    :[{video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}}},{video:{facingMode:'user'}},{video:true}];
+  let stream=null,lastErr=null;
+  for(const c of list){try{stream=await navigator.mediaDevices.getUserMedia(c);break;}catch(e){lastErr=e;if(e.name!=='OverconstrainedError'&&e.name!=='NotFoundError')break;}}
+  if(!stream){const i=ERR_MAP[lastErr?.name]||ERR_MAP.DEFAULT;showErr(i.t,lastErr?.name||'Error',i.m);}
+  return stream;
+}
+async function attachStream(stream){
+  const vid=document.getElementById('video');
+  vid.srcObject=stream; vid.style.display='block';
+  await new Promise((res,rej)=>{
+    if(vid.readyState>=HTMLMediaElement.HAVE_METADATA){res();return;}
+    vid.onloadedmetadata=res; vid.onerror=rej; setTimeout(()=>rej(new Error('timeout')),8000);
+  });
+  await vid.play().catch(()=>{}); resizeCanvas();
+}
+function applyMirror(fm){document.getElementById('video').classList.toggle('mirror',fm==='user');}
+
+async function handleStart(){
+  hideErr();
+  const btn=document.getElementById('startBtn');
+  btn.disabled=true; btn.classList.add('loading'); btn.innerHTML='<span class="btn-sp">&#9711;</span> 載入中…';
+  try{if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}
+  btn.innerHTML='<span class="btn-sp">&#9711;</span> 初始化 AI…';
+  try{await initPose();}catch(e){showErr('AI 模型載入失敗',e.name,'MediaPipe 初始化失敗：'+e.message);return;}
+  const stream=await acquireStream(facingMode);
+  if(!stream)return;
+  activeStream=stream; applyMirror(facingMode);
+  await attachStream(stream); startRAF();
+  const ls=document.getElementById('launchScreen');
+  ls.style.transition='opacity 0.4s'; ls.style.opacity='0';
+  setTimeout(()=>ls.style.display='none',400);
+  document.getElementById('statusBadge').textContent='ACTIVE';
+  document.getElementById('liveBadge').style.display='block';
+  document.getElementById('rulaBadge').style.display='flex';
+  document.getElementById('exportBtn').disabled=false;
+  document.getElementById('triggerCalBtn').disabled=false;
+  document.getElementById('flipBtn').style.display='flex';
+  if(!sessionStart)sessionStart=Date.now();
+}
+async function flipCamera(){
+  if(isSwitching)return; isSwitching=true;
+  const btn=document.getElementById('flipBtn');
+  btn.disabled=true; btn.classList.add('switching');
+  if(calPhase==='open'||calPhase==='countdown')closeCalOverlay();
+  stopRAF();
+  const old=activeStream; activeStream=null;
+  await hardStop(old);
+  facingMode=facingMode==='user'?'environment':'user';
+  applyMirror(facingMode); resetEMA();
+  const s=await acquireStream(facingMode);
+  if(!s){facingMode=facingMode==='user'?'environment':'user';applyMirror(facingMode);btn.disabled=false;btn.classList.remove('switching');isSwitching=false;return;}
+  activeStream=s; await attachStream(s); startRAF();
+  btn.disabled=false; btn.classList.remove('switching'); isSwitching=false;
+}
+
+// ── EMA ──
+function resetEMA(){emaNeck=null;emaTrunk=null;emaUAL=null;emaUAR=null;emaLAL=null;emaLAR=null;emaWRL=null;emaWRR=null;emaSh=null;emaTu=null;emaTi=null;}
+function toggleEMA(){
+  emaOn=!emaOn;
+  const b=document.getElementById('emaToggle');
+  b.textContent=emaOn?'ON':'OFF'; b.className='ema-tog'+(emaOn?' on':'');
+  document.getElementById('emaBadge').style.opacity=emaOn?'1':'0.35';
+  resetEMA();
+}
+function ema(prev,cur,a){if(cur===null||!isFinite(cur))return prev;return prev===null?cur:a*cur+(1-a)*prev;}
+
+// ── Calibration ──
+function openCalOverlay(){
+  calPhase='open'; calBuf=[];
+  if(calTimer){clearInterval(calTimer);calTimer=null;}
+  document.getElementById('calCountdown').style.display='none';
+  document.getElementById('calDoneMsg').style.display='none';
+  document.getElementById('calStartBtn').style.display='block';
+  document.getElementById('calStartBtn').disabled=true;
+  document.getElementById('calCancelBtn').textContent='取消';
+  document.getElementById('calStatus').textContent='— 偵測入鏡中 —';
+  ['chkEar','chkSh','chkElb','chkWr','chkHip'].forEach(id=>document.getElementById(id).className='ck-dot');
+  document.getElementById('calOverlay').style.display='flex';
+}
+function closeCalOverlay(){
+  if(calTimer){clearInterval(calTimer);calTimer=null;}
+  calPhase=(calNeckBase||calTrunkBase)?'done':'idle';
+  document.getElementById('calOverlay').style.display='none'; calBuf=[];
+}
+function startCalibration(){
+  if(calPhase!=='open')return;
+  calPhase='countdown'; calCount=3; calBuf=[];
+  document.getElementById('calStartBtn').style.display='none';
+  const cd=document.getElementById('calCountdown');
+  cd.textContent='3'; cd.style.display='block';
+  document.getElementById('calStatus').textContent='保持標準坐姿不動…';
+  calTimer=setInterval(()=>{
+    calCount--;
+    if(calCount>0){cd.textContent=calCount;}
+    else{clearInterval(calTimer);calTimer=null;applyCalibration();}
+  },1000);
+}
+function applyCalibration(){
+  if(!calBuf.length){document.getElementById('calStatus').textContent='無法捕捉，請重試';document.getElementById('calStartBtn').style.display='block';calPhase='open';return;}
+  calNeckBase =calBuf.reduce((s,f)=>s+f.neck,0)/calBuf.length;
+  calTrunkBase=calBuf.reduce((s,f)=>s+f.trunk,0)/calBuf.length;
+  calPhase='done'; resetEMA();
+  document.getElementById('calCountdown').style.display='none';
+  document.getElementById('calDoneMsg').style.display='block';
+  document.getElementById('calStatus').textContent='基準角度已鎖定';
+  document.getElementById('calCancelBtn').textContent='關閉';
+  const card=document.getElementById('calStateCard');
+  card.textContent='已校準 — 以初始坐姿為 0° 基準';
+  card.className='cal-state calibrated';
+  document.getElementById('calOffsetRow').style.display='flex';
+  document.getElementById('calNeckOff').textContent=calNeckBase.toFixed(1)+'°';
+  document.getElementById('calTrunkOff').textContent=calTrunkBase.toFixed(1)+'°';
+  document.getElementById('calBadge').style.display='block';
+  setTimeout(closeCalOverlay,1500);
+}
+function tickCal(hasEar,hasSh,hasElb,hasWr,hasHip,neckRaw,trunkRaw){
+  if(calPhase!=='open'&&calPhase!=='countdown')return;
+  const dot=(id,ok)=>document.getElementById(id).className='ck-dot'+(ok?' ok':' bad');
+  dot('chkEar',hasEar);dot('chkSh',hasSh);dot('chkElb',hasElb);dot('chkWr',hasWr);dot('chkHip',hasHip);
+  const ok=hasEar&&hasSh&&hasHip;
+  if(calPhase==='open'){document.getElementById('calStartBtn').disabled=!ok;document.getElementById('calStatus').textContent=ok?'入鏡足夠，可開始校準':'請調整使耳、肩、髖皆入鏡';}
+  if(calPhase==='countdown'&&ok){calBuf.push({neck:neckRaw,trunk:trunkRaw});if(calBuf.length>15)calBuf.shift();}
+}
+
+// ── Math ──
+Math.deg=r=>r*180/Math.PI;
+function vertAngle(ax,ay,bx,by){const dx=bx-ax,dy=by-ay,m=Math.sqrt(dx*dx+dy*dy);if(m<1e-6)return 0;return Math.deg(Math.acos(Math.max(-1,Math.min(1,dy/m))));}
+function jointAngle(ax,ay,bx,by,cx,cy){const v1x=ax-bx,v1y=ay-by,v2x=cx-bx,v2y=cy-by,d=v1x*v2x+v1y*v2y,m1=Math.sqrt(v1x*v1x+v1y*v1y),m2=Math.sqrt(v2x*v2x+v2y*v2y);if(m1<1e-6||m2<1e-6)return 0;return Math.deg(Math.acos(Math.max(-1,Math.min(1,d/(m1*m2)))));}
+function midPt(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
+
+// ── RULA Scoring ──
+function neckScore(a)  {return a<=10?1:a<=20?2:a<=35?3:4;}
+function trunkScore(a) {return a<=10?1:a<=20?2:a<=60?3:4;}
+function legScore()    {return 1;}
+const TB=[ [[1,2,2,3],[2,3,3,3],[3,3,3,4],[5,5,5,6]], [[3,3,3,4],[3,3,3,4],[4,4,4,5],[5,5,6,6]] ];
+function groupB(ns,ts,ls){return TB[Math.min(ls,2)-1][Math.min(ts,4)-1][Math.min(ns,4)-1]||ts;}
+function uaScore(a){return a<20?1:a<=45?2:a<=90?3:4;}
+function laScore(a){return(a>=60&&a<=100)?1:2;}
+function wrScore(a){return a<15?1:a<=30?2:3;}
+const TA=[ [[1,2,2],[2,2,3],[2,3,3],[3,3,3]], [[2,2,3],[3,3,3],[3,3,4],[4,4,4]], [[3,3,4],[4,4,4],[4,4,5],[5,5,6]], [[4,4,5],[5,5,5],[5,6,6],[6,7,7]] ];
+function groupA(us,ls,ws){return TA[Math.min(us,4)-1][Math.min(ls,2)-1][Math.min(ws,3)-1]||us;}
+const TC=[ [1,2,3,3,4,5,5],[2,2,3,4,4,5,5],[3,3,3,4,4,5,6],[3,3,3,4,5,6,6],[4,4,4,5,6,7,7],[4,4,5,6,6,7,7],[5,5,6,6,7,7,7],[5,5,6,7,7,7,7] ];
+function grandScore(gA,gB){return TC[Math.min(gA,8)-1][Math.min(gB,7)-1]||Math.max(gA,gB);}
+function interp(s){
+  if(s<=2)return{lv:'姿勢良好',act:'繼續保持良好坐姿',cls:'good'};
+  if(s<=4)return{lv:'建議調整',act:'考慮調整座位或坐姿',cls:'warn'};
+  if(s<=6)return{lv:'需要改善',act:'應盡快進行人因調查',cls:'danger'};
+  return{lv:'立即調整',act:'坐姿危險，立即採取矯正措施',cls:'danger'};
+}
+
+// ── Beep ──
+function beep(){
+  if(!audioCtx)return;
+  try{
+    if(audioCtx.state==='suspended')audioCtx.resume();
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.connect(g);g.connect(audioCtx.destination);
+    o.type='sine';o.frequency.value=880;
+    g.gain.setValueAtTime(0.4,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.5);
+    o.start();o.stop(audioCtx.currentTime+0.5);
+  }catch(e){}
+}
+
+// ── Canvas ──
+const video=document.getElementById('video');
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+function resizeCanvas(){
+  const r=video.getBoundingClientRect();
+  canvas.width =r.width  ||video.videoWidth  ||640;
+  canvas.height=r.height ||video.videoHeight ||480;
+}
+window.addEventListener('resize',resizeCanvas);
+
+// ── Drawing helpers ──
+function drawNode(x,y,col,r=6){
+  ctx.beginPath();ctx.arc(x,y,r+4,0,Math.PI*2);
+  ctx.fillStyle=col.replace(')',',0.14)').replace('rgb','rgba');ctx.fill();
+  ctx.beginPath();ctx.arc(x,y,r+1.5,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fill();
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=13;ctx.fill();ctx.shadowBlur=0;
+  ctx.beginPath();ctx.arc(x-r*.25,y-r*.25,r*.35,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.36)';ctx.fill();
+}
+function drawLine(ax,ay,bx,by,col,w=3){
+  ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);
+  ctx.strokeStyle=col;ctx.lineWidth=w+4;ctx.lineCap='round';ctx.globalAlpha=0.11;ctx.stroke();ctx.globalAlpha=1;
+  ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);
+  ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';
+  ctx.shadowColor=col;ctx.shadowBlur=8;ctx.stroke();ctx.shadowBlur=0;
+}
+function drawArc(cx,cy,deg,col,r=42){
+  if(!isFinite(deg)||deg<=0)return;
+  ctx.beginPath();ctx.moveTo(cx,cy);
+  ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.min(deg,180)*Math.PI/180);
+  ctx.closePath();ctx.fillStyle=col+'18';ctx.fill();
+  ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.min(deg,180)*Math.PI/180);
+  ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.shadowColor=col;ctx.shadowBlur=5;ctx.stroke();ctx.shadowBlur=0;
+}
+function drawLabel(x,y,text,col){
+  const m=ctx.measureText(text);
+  ctx.fillStyle='rgba(6,6,16,0.74)';
+  ctx.beginPath();ctx.roundRect(x-5,y-12,m.width+12,17,5);ctx.fill();
+  ctx.strokeStyle=col+'55';ctx.lineWidth=0.5;ctx.stroke();
+  ctx.font="700 11px 'Space Mono',monospace";
+  ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=5;ctx.fillText(text,x,y);ctx.shadowBlur=0;
+}
+
+// ════════════════════════════════════════════════
+//  CORRECTION ARROW SYSTEM
+//  Each arrow = { from, to, col, label }
+//  Drawn with a bold tapered arrow + animated pulse
+// ════════════════════════════════════════════════
+function drawCorrectionArrow(fx,fy,tx,ty,col,label){
+  const dx=tx-fx, dy=ty-fy, len=Math.sqrt(dx*dx+dy*dy);
+  if(len<4)return;
+  const nx=dx/len, ny=dy/len; // unit
+  // Shaft
+  ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(tx,ty);
+  ctx.strokeStyle=col;ctx.lineWidth=3;ctx.lineCap='round';
+  ctx.shadowColor=col;ctx.shadowBlur=14;ctx.stroke();ctx.shadowBlur=0;
+  // Arrowhead (filled triangle)
+  const hlen=13, hwidth=7;
+  const px=-ny, py=nx; // perpendicular
+  ctx.beginPath();
+  ctx.moveTo(tx,ty);
+  ctx.lineTo(tx-nx*hlen+px*hwidth, ty-ny*hlen+py*hwidth);
+  ctx.lineTo(tx-nx*hlen-px*hwidth, ty-ny*hlen-py*hwidth);
+  ctx.closePath();
+  ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=10;ctx.fill();ctx.shadowBlur=0;
+  // Label pill
+  const midX=(fx+tx)/2, midY=(fy+ty)/2;
+  drawLabel(midX-30, midY-8, label, col);
+  // Outer pulse ring at tip
+  const pulse=0.5+0.5*Math.sin(Date.now()*0.006);
+  ctx.beginPath();ctx.arc(tx,ty,10+pulse*6,0,Math.PI*2);
+  ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.globalAlpha=0.35*pulse;ctx.stroke();ctx.globalAlpha=1;
+}
+
+// Build correction arrows for each active bad posture
+function drawAllCorrectionArrows(data){
+  // data: { earM, shM, hiM, lSh, rSh, isBadShoulder, isBadTurtle, isBadTilt, isBadNeck, isBadTrunk, nA, tA, tiltDeg, lSh, rSh }
+  const {earM, shM, hiM, lSh, rSh, isBadShoulder, isBadTurtle, isBadTilt, isBadNeck, isBadTrunk, nA, tA, tiltDeg, tiltDir} = data;
+
+  // ① Rounded shoulder — arrow: push ear back toward shoulder horizontal
+  if(isBadShoulder && earM && shM){
+    // Arrow from ear position backward toward shoulder X at same height
+    const targetX = shM.x;
+    const arrowLen = Math.abs(earM.x - shM.x) * 0.65;
+    const dir = earM.x > shM.x ? -1 : 1;
+    drawCorrectionArrow(
+      earM.x, earM.y,
+      earM.x + dir*arrowLen, earM.y,
+      '#f97316', '收緊肩膀'
+    );
+  }
+
+  // ② Turtle neck — arrow: push head backward (horizontal, above shoulder)
+  if(isBadTurtle && earM && shM){
+    const arrowLen = 55;
+    const dir = earM.x > shM.x ? -1 : 1;
+    drawCorrectionArrow(
+      earM.x, earM.y - 20,
+      earM.x + dir*arrowLen, earM.y - 20,
+      '#a855f7', '頭後收'
+    );
+  }
+
+  // ③ Lateral tilt — arrow pointing to lower shoulder side: push it up
+  if(isBadTilt && lSh && rSh){
+    const lower = lSh.y > rSh.y ? lSh : rSh; // higher y = lower on screen
+    // Arrow points upward from lower shoulder
+    drawCorrectionArrow(
+      lower.x, lower.y + 10,
+      lower.x, lower.y - 44,
+      '#06b6d4', '調正肩膀'
+    );
+  }
+
+  // ④ Neck forward tilt — arrow: pull head back and up (push chin in)
+  if(isBadNeck && earM && shM){
+    // Arrow going backward from head toward a more upright position
+    const angle = -Math.PI/2 + 0.3; // slightly backward+up
+    const arrowLen = Math.min(nA * 1.4, 60);
+    drawCorrectionArrow(
+      earM.x, earM.y,
+      earM.x + Math.cos(angle)*arrowLen, earM.y + Math.sin(angle)*arrowLen,
+      '#ef4444', '抬頭挺胸'
+    );
+  }
+
+  // ⑤ Trunk forward bend — arrow: push torso upright
+  if(isBadTrunk && shM && hiM){
+    const arrowLen = Math.min(tA * 1.2, 55);
+    // Arrow from shoulder upward-backward
+    drawCorrectionArrow(
+      shM.x, shM.y,
+      shM.x, shM.y - arrowLen,
+      '#eab308', '挺直腰背'
+    );
+  }
+}
+
+function lmPx(lm){
+  const x=facingMode==='user'?(1-lm.x)*canvas.width:lm.x*canvas.width;
+  return{x,y:lm.y*canvas.height};
+}
+
+// ── UI helpers ──
+function aCls(v,w,d){return v>=d?'danger':v>=w?'warn':'';}
+function setAngle(valId,barId,rawId,sm,raw,w,d,mx=90){
+  const cls=(sm===null||!isFinite(sm))?'na':aCls(sm,w,d);
+  const el=document.getElementById(valId);
+  if(sm===null||!isFinite(sm)){el.textContent='N/A';el.className='ang-val na';}
+  else{el.textContent=sm.toFixed(1);el.className='ang-val '+(cls||'');}
+  const bar=document.getElementById(barId);
+  bar.style.width=Math.min((sm===null||!isFinite(sm)?0:sm)/mx*100,100)+'%';
+  bar.className='bar-f '+(cls||'');
+  if(rawId){const r=document.getElementById(rawId);if(r)r.textContent='原始: '+(raw===null||!isFinite(raw)?'--':raw.toFixed(1))+'°';}
+}
+function chipCls(s,type){
+  if(type==='la')return s===1?'good':'warn';
+  if(type==='wr')return s===1?'good':s===2?'warn':'danger';
+  return s<=1?'good':s===2?'warn':'danger';
+}
+function setChip(cid,vid,score,cls){
+  document.getElementById(cid).className='s-chip '+(cls||'');
+  const el=document.getElementById(vid);
+  if(score===null){el.textContent='-';el.className='sc-val na';}
+  else{el.textContent=score;el.className='sc-val '+(cls||'');}
+}
+function setRula(grand,gA,gB,ip){
+  ['rulaRingP','rulaRingFill'].forEach(id=>{
+    const r=document.getElementById(id);if(!r)return;
+    if(grand===null){r.style.strokeDashoffset='188.5';r.className='r-fill';}
+    else{r.style.strokeDashoffset=(188.5*(1-Math.min(grand/7,1))).toFixed(1);r.className='r-fill '+(ip?ip.cls:'');}
+  });
+  ['rulaNumP','rulaNum'].forEach(id=>{
+    const n=document.getElementById(id);if(!n)return;
+    if(grand===null){n.textContent='-';n.className='r-num na';}
+    else{n.textContent=grand;n.className='r-num '+(ip?ip.cls:'');}
+  });
+  ['rulaLvP','rulaLv'].forEach(id=>{
+    const el=document.getElementById(id);if(!el)return;
+    el.textContent=ip?ip.lv:'等待偵測';el.className='rula-lv '+(ip?ip.cls:'');
+  });
+  ['rulaActP','rulaAct'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=ip?ip.act:'請啟動攝影機';});
+  document.getElementById('rulaA').textContent=gA===null?'-':gA;
+  document.getElementById('rulaB').textContent=gB===null?'-':gB;
+  document.getElementById('rulaGrand').textContent=grand===null?'-':grand;
+  const badge=document.getElementById('rulaBadge');
+  badge.className='rula-badge '+(ip?ip.cls:'');
+  document.getElementById('badgeScore').textContent=grand===null?'-':grand;
+  document.getElementById('badgeScore').className='rb-score '+(ip?ip.cls:'');
+  document.getElementById('badgeLv').textContent=ip?ip.lv:'等待偵測';
+  document.getElementById('badgeLv').className='rb-lv '+(ip?ip.cls:'');
+  document.getElementById('rulaCard').className='gc '+(ip?ip.cls:'');
+  document.getElementById('rulaCardP').className='gc '+(ip?ip.cls:'');
+}
+
+// Detection card updater
+function updateDetCard(cardId,valId,statId,val,isBad,badCls,goodTxt,badTxt){
+  document.getElementById(cardId).className='det-card '+(isBad?'t-'+badCls:'');
+  const ve=document.getElementById(valId);
+  if(val===null){ve.textContent='--';ve.className='det-val';}
+  else{ve.textContent=val.toFixed(1);ve.className='det-val '+(isBad?'c-'+badCls:'');}
+  const se=document.getElementById(statId);
+  se.textContent=val===null?'—':isBad?badTxt:goodTxt;
+  se.className='det-status '+(val===null?'':(isBad?'bad-'+badCls:'ok'));
+}
+function updateTiltCard(tiltSmooth,isBad,dir){
+  document.getElementById('cardTilt').className='tilt-row '+(isBad?'t-tilt':'');
+  const v=document.getElementById('dTiVal');
+  v.textContent=(tiltSmooth===null?'--':tiltSmooth.toFixed(1))+'°';
+  v.className='tr-val '+(isBad?'active':'');
+  document.getElementById('dTiDir').textContent=dir;
+}
+function setPills(sh,tu,ti,nk,tr){
+  document.getElementById('pillShoulder').classList.toggle('show',sh);
+  document.getElementById('pillTurtle').classList.toggle('show',tu);
+  document.getElementById('pillTilt').classList.toggle('show',ti);
+  document.getElementById('pillNeck').classList.toggle('show',nk);
+  document.getElementById('pillTrunk').classList.toggle('show',tr);
+}
+function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');}
+
+// ── Session timer ──
+setInterval(()=>{
+  if(!sessionStart)return;
+  const el=(Date.now()-sessionStart)/1000;
+  document.getElementById('tSession').textContent=fmt(el);
+  document.getElementById('tBad').textContent=fmt(badTotal);
+  document.getElementById('tPct').textContent=(el<1?0:badTotal/el*100).toFixed(1)+'%';
+},500);
+
+// ── Chart ──
+const cc=document.getElementById('chartCanvas'), cct=cc.getContext('2d');
+function drawChart(){
+  const w=cc.width,h=cc.height,MAX=90;
+  cct.clearRect(0,0,w,h);
+  cct.fillStyle='rgba(8,8,22,0.88)';cct.fillRect(0,0,w,h);
+  [20,45].forEach(v=>{const y=h-(v/MAX)*h;cct.beginPath();cct.moveTo(0,y);cct.lineTo(w,y);cct.strokeStyle='rgba(255,255,255,0.04)';cct.lineWidth=1;cct.setLineDash([3,5]);cct.stroke();cct.setLineDash([]);});
+  const ty=h-(20/MAX)*h;cct.beginPath();cct.moveTo(0,ty);cct.lineTo(w,ty);cct.strokeStyle='rgba(239,68,68,0.18)';cct.lineWidth=1;cct.setLineDash([4,6]);cct.stroke();cct.setLineDash([]);
+  function ds(hist,col){
+    if(hist.length<2)return;
+    const grad=cct.createLinearGradient(0,0,0,h);grad.addColorStop(0,col+'2a');grad.addColorStop(1,col+'00');
+    cct.beginPath();hist.forEach((v,i)=>{const x=i/(HIST-1)*w,y=h-Math.min(v,MAX)/MAX*h;i?cct.lineTo(x,y):cct.moveTo(x,y);});
+    cct.lineTo((hist.length-1)/(HIST-1)*w,h);cct.lineTo(0,h);cct.closePath();cct.fillStyle=grad;cct.fill();
+    cct.beginPath();hist.forEach((v,i)=>{const x=i/(HIST-1)*w,y=h-Math.min(v,MAX)/MAX*h;i?cct.lineTo(x,y):cct.moveTo(x,y);});
+    cct.strokeStyle=col;cct.lineWidth=1.5;cct.shadowColor=col;cct.shadowBlur=3;cct.stroke();cct.shadowBlur=0;
+  }
+  ds(neckHist,'#06b6d4');ds(trunkHist,'#eab308');ds(uaHist,'#f97316');ds(shoulderHist,'#a855f7');
+}
+
+// ── CSV Export ──
+function exportCSV(){
+  if(!dataLog.length){alert('尚無數據，請先啟動監測。');return;}
+  const hdr=['Timestamp_ms','Elapsed_s','Neck_Raw','Neck_EMA','Neck_Cal','Trunk_Raw','Trunk_EMA','Trunk_Cal','UA_L','UA_R','LA_L','LA_R','WR_L','WR_R','Score_Neck','Score_Trunk','Score_Leg','Score_UA','Score_LA','Score_WR','GroupA','GroupB','RULA_Grand','Is_Bad','Bad_Streak_s','Calibrated','RoundedShoulder_px','TurtleNeck_px','LateralTilt_deg','RoundedShoulder_flag','TurtleNeck_flag','LateralTilt_flag'].join(',');
+  const rows=dataLog.map(d=>[d.ts,d.el.toFixed(2),d.nR.toFixed(2),d.nE.toFixed(2),d.nC.toFixed(2),d.tR.toFixed(2),d.tE.toFixed(2),d.tC.toFixed(2),d.uaL!==null?d.uaL.toFixed(2):'',d.uaR!==null?d.uaR.toFixed(2):'',d.laL!==null?d.laL.toFixed(2):'',d.laR!==null?d.laR.toFixed(2):'',d.wrL!==null?d.wrL.toFixed(2):'',d.wrR!==null?d.wrR.toFixed(2):'',d.sNeck,d.sTrunk,1,d.sUA,d.sLA,d.sWR,d.gA,d.gB,d.grand,d.bad?1:0,d.streak.toFixed(2),d.cal?1:0,d.shFwd.toFixed(2),d.tuFwd.toFixed(2),d.tiDeg.toFixed(2),d.isSh?1:0,d.isTu?1:0,d.isTi?1:0].join(','));
+  const csv='\uFEFF'+[hdr,...rows].join('\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+  const a=document.createElement('a');a.href=url;a.download='Chris_Posture_'+new Date().toISOString().slice(0,19).replace(/[T:]/g,'-')+'.csv';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+}
+
+// ═══════════════════════════════════════════════
+//  MAIN POSE CALLBACK
+// ═══════════════════════════════════════════════
+function onPoseResults(results){
+  resizeCanvas();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  const now=Date.now(),dt=now-prevTs;
+  fps=dt>0?Math.round(1000/dt):fps; prevTs=now;
+  document.getElementById('fpsTag').textContent=fps+' FPS';
+
+  if(!results.poseLandmarks){
+    document.getElementById('noDetect').style.display='block';
+    document.getElementById('dangerVfx').classList.remove('on');
+    badStart=null; return;
+  }
+  document.getElementById('noDetect').style.display='none';
+
+  const lm=results.poseLandmarks;
+  const vis=i=>lm[i]&&lm[i].visibility>0.4;
+  const W=canvas.width, H=canvas.height;
+
+  const lEar =vis(7) ?lmPx(lm[7]) :null, rEar =vis(8) ?lmPx(lm[8]) :null;
+  const lSh  =vis(11)?lmPx(lm[11]):null, rSh  =vis(12)?lmPx(lm[12]):null;
+  const lElb =vis(13)?lmPx(lm[13]):null, rElb =vis(14)?lmPx(lm[14]):null;
+  const lWr  =vis(15)?lmPx(lm[15]):null, rWr  =vis(16)?lmPx(lm[16]):null;
+  const lIdx =vis(19)?lmPx(lm[19]):null, rIdx =vis(20)?lmPx(lm[20]):null;
+  const lPink=vis(17)?lmPx(lm[17]):null, rPink=vis(18)?lmPx(lm[18]):null;
+  const lHip =vis(23)?lmPx(lm[23]):null, rHip =vis(24)?lmPx(lm[24]):null;
+  if(!lSh&&!rSh)return;
+
+  const shM =(lSh&&rSh)?midPt(lSh,rSh):(lSh||rSh);
+  const hiM =(lHip&&rHip)?midPt(lHip,rHip):(lHip||rHip);
+  const earM=(lEar&&rEar)?midPt(lEar,rEar):(lEar||rEar);
+
+  // Standard angles
+  const neckRaw =earM?vertAngle(earM.x,earM.y,shM.x,shM.y):0;
+  const trunkRaw=hiM ?vertAngle(shM.x,shM.y,hiM.x,hiM.y):0;
+  const hasEar=!!(lEar||rEar),hasSh=!!(lSh&&rSh),hasHip=!!(lHip&&rHip);
+  const hasElb=!!(lElb||rElb),hasWr=!!(lWr||rWr);
+
+  // ── NEW DETECTIONS ──
+
+  // Rounded Shoulder
+  let shFwd=0;
+  if(earM&&shM) shFwd=Math.abs(earM.x-shM.x);
+  const isBadShoulder=shFwd>SHOULDER_THR*W;
+
+  // Turtle Neck
+  let tuFwd=0;
+  if(earM&&shM) tuFwd=Math.abs(earM.x-shM.x);
+  const isBadTurtle=tuFwd>TURTLE_THR*W;
+
+  // Lateral Tilt
+  let tiDeg=0, tiltDir='水平';
+  if(lSh&&rSh){
+    const dx=rSh.x-lSh.x,dy=rSh.y-lSh.y;
+    tiDeg=Math.abs(Math.deg(Math.atan2(dy,dx)));
+    if(tiDeg>90)tiDeg=180-tiDeg;
+    if(lSh.y<rSh.y-2)tiltDir='向左傾';
+    else if(rSh.y<lSh.y-2)tiltDir='向右傾';
+    else tiltDir='水平';
+  }
+  const isBadTilt=tiDeg>TILT_THR;
+
+  // EMA smooth
+  emaSh=ema(emaOn?emaSh:null,shFwd,EMA_A);
+  emaTu=ema(emaOn?emaTu:null,tuFwd,EMA_A);
+  emaTi=ema(emaOn?emaTi:null,tiDeg,EMA_A);
+  const sSmooth=emaOn?emaSh:shFwd;
+  const tSmooth=emaOn?emaTu:tuFwd;
+  const tiSmooth=emaOn?emaTi:tiDeg;
+  const isBadSh=sSmooth>SHOULDER_THR*W;
+  const isBadTu=tSmooth>TURTLE_THR*W;
+  const isBadTi=tiSmooth>TILT_THR;
+
+  tickCal(hasEar,hasSh,hasElb,hasWr,hasHip,neckRaw,trunkRaw);
+
+  // Calibrated angles
+  const neckCal =calPhase==='done'?Math.max(0,neckRaw -calNeckBase):neckRaw;
+  const trunkCal=calPhase==='done'?Math.max(0,trunkRaw-calTrunkBase):trunkRaw;
+  emaNeck =ema(emaOn?emaNeck:null,neckCal,EMA_A);
+  emaTrunk=ema(emaOn?emaTrunk:null,trunkCal,EMA_A);
+  const nA=emaOn?emaNeck:neckCal;
+  const tA=emaOn?emaTrunk:trunkCal;
+
+  // Limb angles
+  let uaL=null,uaR=null,laL=null,laR=null,wrL=null,wrR=null;
+  if(lSh&&lElb)uaL=Math.abs(vertAngle(lSh.x,lSh.y,lElb.x,lElb.y));
+  if(rSh&&rElb)uaR=Math.abs(vertAngle(rSh.x,rSh.y,rElb.x,rElb.y));
+  if(lSh&&lElb&&lWr)laL=jointAngle(lSh.x,lSh.y,lElb.x,lElb.y,lWr.x,lWr.y);
+  if(rSh&&rElb&&rWr)laR=jointAngle(rSh.x,rSh.y,rElb.x,rElb.y,rWr.x,rWr.y);
+  const lHand=lIdx||lPink, rHand=rIdx||rPink;
+  if(lElb&&lWr&&lHand)wrL=Math.abs(180-jointAngle(lElb.x,lElb.y,lWr.x,lWr.y,lHand.x,lHand.y));
+  if(rElb&&rWr&&rHand)wrR=Math.abs(180-jointAngle(rElb.x,rElb.y,rWr.x,rWr.y,rHand.x,rHand.y));
+  emaUAL=ema(emaOn?emaUAL:null,uaL,EMA_A); emaUAR=ema(emaOn?emaUAR:null,uaR,EMA_A);
+  emaLAL=ema(emaOn?emaLAL:null,laL,EMA_A); emaLAR=ema(emaOn?emaLAR:null,laR,EMA_A);
+  emaWRL=ema(emaOn?emaWRL:null,wrL,EMA_A); emaWRR=ema(emaOn?emaWRR:null,wrR,EMA_A);
+  const uaLA=emaOn?emaUAL:uaL, uaRA=emaOn?emaUAR:uaR;
+  const laLA=emaOn?emaLAL:laL, laRA=emaOn?emaLAR:laR;
+  const wrLA=emaOn?emaWRL:wrL, wrRA=emaOn?emaWRR:wrR;
+
+  // RULA scores
+  const sNeck=neckScore(nA),sTrunk=trunkScore(tA),sLeg=legScore();
+  const gB=groupB(sNeck,sTrunk,sLeg);
+  const uaW=uaLA!==null&&uaRA!==null?Math.max(uaLA,uaRA):uaLA??uaRA??0;
+  const laW=laLA!==null&&laRA!==null?[laLA,laRA].reduce((w,v)=>laScore(v)>laScore(w)?v:w):laLA??laRA??80;
+  const wrW=wrLA!==null&&wrRA!==null?Math.max(wrLA,wrRA):wrLA??wrRA??0;
+  const sUA=uaScore(uaW),sLA=laScore(laW),sWR=wrScore(wrW);
+  const gA=groupA(sUA,sLA,sWR);
+  const grand=grandScore(gA,gB);
+  const ip=interp(grand);
+
+  const isBadNeck=nA>=NECK_D;
+  const isBadTrunk=tA>=TRUNK_D;
+  const isBad=grand>=5;
+
+  // Colors
+  const G='#22c55e',Y='#eab308',R='#ef4444',C='#06b6d4';
+  const nc=nA>=NECK_D?R:nA>=NECK_W?Y:G;
+  const tc=tA>=TRUNK_D?R:tA>=TRUNK_W?Y:G;
+  const uaC=uaW>=UA_D?R:uaW>=UA_W?Y:G;
+  const laC=(laW<LA_LO||laW>LA_HI)?Y:G;
+  const wrC=wrW>=WR_D?R:wrW>=WR_W?Y:G;
+
+  // ── DRAW SKELETON ──
+  if(hiM)  drawLine(shM.x,shM.y,hiM.x,hiM.y,tc,4);
+  if(earM) drawLine(earM.x,earM.y,shM.x,shM.y,nc,4);
+  if(lSh&&rSh){
+    const shCol=isBadTi?C:'rgba(200,160,48,0.55)';
+    drawLine(lSh.x,lSh.y,rSh.x,rSh.y,shCol,isBadTi?3:2);
+  }
+  if(lHip&&rHip)drawLine(lHip.x,lHip.y,rHip.x,rHip.y,'rgba(200,160,48,0.38)',2);
+  if(lSh&&lElb) drawLine(lSh.x,lSh.y,lElb.x,lElb.y,uaC,3);
+  if(rSh&&rElb) drawLine(rSh.x,rSh.y,rElb.x,rElb.y,uaC,3);
+  if(lElb&&lWr) drawLine(lElb.x,lElb.y,lWr.x,lWr.y,laC,3);
+  if(rElb&&rWr) drawLine(rElb.x,rElb.y,rWr.x,rWr.y,laC,3);
+  if(lWr&&lHand)drawLine(lWr.x,lWr.y,lHand.x,lHand.y,wrC,2);
+  if(rWr&&rHand)drawLine(rWr.x,rWr.y,rHand.x,rHand.y,wrC,2);
+  if(earM)drawArc(shM.x,shM.y,nA,nc,40);
+  if(hiM) drawArc(shM.x,shM.y,tA,tc,60);
+
+  // Nodes
+  [lEar,rEar].forEach(p=>p&&drawNode(p.x,p.y,isBadTu?'#a855f7':nc,5));
+  [lSh,rSh].forEach(p=>p&&drawNode(p.x,p.y,'#e0c030',7));
+  [lElb,rElb].forEach(p=>p&&drawNode(p.x,p.y,uaC,6));
+  [lWr,rWr].forEach(p=>p&&drawNode(p.x,p.y,wrC,5));
+  [lHip,rHip].forEach(p=>p&&drawNode(p.x,p.y,tc,6));
+
+  // Angle labels
+  const mark=calPhase==='done'?'D':'';
+  if(earM)drawLabel((earM.x+shM.x)/2+12,(earM.y+shM.y)/2,mark+nA.toFixed(1)+'°',nc);
+  if(hiM) drawLabel((shM.x+hiM.x)/2+12,(shM.y+hiM.y)/2,mark+tA.toFixed(1)+'°',tc);
+  if(lSh&&lElb)drawLabel((lSh.x+lElb.x)/2-40,(lSh.y+lElb.y)/2,uaLA!==null?uaLA.toFixed(0)+'°':'-',uaC);
+  if(rSh&&rElb)drawLabel((rSh.x+rElb.x)/2+8, (rSh.y+rElb.y)/2,uaRA!==null?uaRA.toFixed(0)+'°':'-',uaC);
+  if(lElb&&lWr)drawLabel((lElb.x+lWr.x)/2-36,(lElb.y+lWr.y)/2,laLA!==null?laLA.toFixed(0)+'°':'-',laC);
+  if(rElb&&rWr)drawLabel((rElb.x+rWr.x)/2+6, (rElb.y+rWr.y)/2,laRA!==null?laRA.toFixed(0)+'°':'-',laC);
+
+  // ════════ CORRECTION ARROWS ════════
+  drawAllCorrectionArrows({
+    earM, shM, hiM, lSh, rSh,
+    isBadShoulder:isBadSh, isBadTurtle:isBadTu,
+    isBadTilt:isBadTi, isBadNeck, isBadTrunk,
+    nA, tA, tiltDeg:tiSmooth, tiltDir
+  });
+
+  // ── UPDATE PANEL UI ──
+  setAngle('neckVal','neckBar','neckRawLbl',nA,neckRaw,NECK_W,NECK_D);
+  setAngle('trunkVal','trunkBar','trunkRawLbl',tA,trunkRaw,TRUNK_W,TRUNK_D);
+  setAngle('uaLVal','uaLBar',null,uaLA,uaL,UA_W,UA_D,90);
+  setAngle('uaRVal','uaRBar',null,uaRA,uaR,UA_W,UA_D,90);
+  setAngle('laLVal','laLBar',null,laLA,laL,LA_LO,LA_HI,180);
+  setAngle('laRVal','laRBar',null,laRA,laR,LA_LO,LA_HI,180);
+  setAngle('wrLVal','wrLBar',null,wrLA,wrL,WR_W,WR_D,60);
+  setAngle('wrRVal','wrRBar',null,wrRA,wrR,WR_W,WR_D,60);
+
+  setChip('chipNeck','chipNeckVal',sNeck,chipCls(sNeck,'neck'));
+  setChip('chipTrunk','chipTrunkVal',sTrunk,chipCls(sTrunk,'trunk'));
+  setChip('chipLeg','chipLegVal',sLeg,'good');
+  setChip('chipUA','chipUAVal',sUA,chipCls(sUA,'ua'));
+  setChip('chipLA','chipLAVal',sLA,chipCls(sLA,'la'));
+  setChip('chipWR','chipWRVal',sWR,chipCls(sWR,'wr'));
+  setRula(grand,gA,gB,ip);
+
+  updateDetCard('cardShoulder','dShVal','dShStat',sSmooth,isBadSh,'shoulder','正常','圓肩偵測');
+  updateDetCard('cardTurtle','dTuVal','dTuStat',tSmooth,isBadTu,'turtle','正常','烏龜頸偵測');
+  updateTiltCard(tiSmooth,isBadTi,tiltDir);
+  setPills(isBadSh,isBadTu,isBadTi,isBadNeck,isBadTrunk);
+
+  document.getElementById('dangerVfx').classList.toggle('on',isBad);
+
+  // Streak
+  const nowS=now/1000; let streak=0;
+  if(isBad){
+    if(!badStart)badStart=nowS;
+    streak=nowS-badStart;
+    if(streak>=BEEP_THRESH&&nowS-lastBeep>=BEEP_CD){beep();lastBeep=nowS;}
+    const pct=Math.min(streak/BEEP_THRESH*100,100);
+    const bb=document.getElementById('beepBar');
+    bb.style.width=pct+'%'; bb.className='beep-f'+(pct>=100?' alert':'');
+    const sv=document.getElementById('streakVal');
+    sv.textContent=streak.toFixed(1)+'s'; sv.className='streak-v'+(streak>=BEEP_THRESH?' fired':'');
+    if(fps>0)badTotal+=1/fps;
+  } else {
+    badStart=null;
+    document.getElementById('beepBar').style.width='0%';
+    document.getElementById('beepBar').className='beep-f';
+    document.getElementById('streakVal').textContent='0.0s';
+    document.getElementById('streakVal').className='streak-v';
+  }
+
+  // History
+  const uaAvg=uaLA!==null&&uaRA!==null?(uaLA+uaRA)/2:uaLA??uaRA??0;
+  neckHist.push(nA);   if(neckHist.length>HIST)neckHist.shift();
+  trunkHist.push(tA);  if(trunkHist.length>HIST)trunkHist.shift();
+  uaHist.push(uaAvg);  if(uaHist.length>HIST)uaHist.shift();
+  shoulderHist.push(Math.min(sSmooth/W*90,90)); if(shoulderHist.length>HIST)shoulderHist.shift();
+  drawChart();
+
+  if(sessionStart){
+    dataLog.push({
+      ts:now, el:(now-sessionStart)/1000,
+      nR:neckRaw, nE:isFinite(emaNeck)?emaNeck:neckRaw, nC:neckCal,
+      tR:trunkRaw, tE:isFinite(emaTrunk)?emaTrunk:trunkRaw, tC:trunkCal,
+      uaL:uaLA, uaR:uaRA, laL:laLA, laR:laRA, wrL:wrLA, wrR:wrRA,
+      sNeck, sTrunk, sUA, sLA, sWR, gA, gB, grand,
+      bad:isBad, streak, cal:calPhase==='done',
+      shFwd:sSmooth, tuFwd:tSmooth, tiDeg:tiSmooth,
+      isSh:isBadSh, isTu:isBadTu, isTi:isBadTi
+    });
+    if(dataLog.length>LOG_MAX)dataLog.shift();
+    document.getElementById('recordCount').textContent=dataLog.length+' 幀';
+  }
+}
+</script>
+</body>
+</html>
